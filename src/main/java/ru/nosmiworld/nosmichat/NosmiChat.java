@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 public class NosmiChat extends JavaPlugin implements Listener {
     private static final Pattern HEX = Pattern.compile("&#([A-Fa-f0-9]{6})|#([A-Fa-f0-9]{6})");
     private static final Pattern UNPARSED_PAPI = Pattern.compile("%[a-zA-Z0-9_]+%");
+    private static final Pattern EMPTY_BRACKETS = Pattern.compile("(?:&[0-9a-fk-orA-FK-OR]|&#[A-Fa-f0-9]{6})*\\[(?:&[0-9a-fk-orA-FK-OR]|&#[A-Fa-f0-9]{6}|\\s)*\\]");
 
     @Override
     public void onEnable() {
@@ -57,6 +58,8 @@ public class NosmiChat extends JavaPlugin implements Listener {
             template = PlaceholderAPI.setPlaceholders(p, template);
         }
         template = UNPARSED_PAPI.matcher(template).replaceAll("");
+        template = EMPTY_BRACKETS.matcher(template).replaceAll("");
+        template = template.replaceAll(" {2,}", " ").trim();
 
         String safeMsg = p.hasPermission("nosmichat.color") ? color(raw) : raw;
         String finalMsg = color(template.replace("{player}", p.getName())).replace("{message}", safeMsg);
