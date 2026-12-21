@@ -1,0 +1,16 @@
+name: NosmiChat
+version: 1.0.0
+main: ru.nosmiworld.nosmichat.NosmiChat
+api-version: '1.21'
+softdepend: [PlaceholderAPI, RealPermissions]
+commands:
+  nosmichat:
+    description: Управление NosmiChat
+    usage: /nosmichat reload
+permissions:
+  nosmichat.admin:
+    description: Доступ к перезагрузке конфига NosmiChat
+    default: op
+  nosmichat.color:
+    description: Разрешение на цветной текст в чате
+    default: op
