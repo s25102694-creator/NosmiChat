@@ -1,16 +1,25 @@
 name: NosmiChat
-version: 1.0.0
+version: 1.1
 main: ru.nosmiworld.nosmichat.NosmiChat
-api-version: '1.21'
-softdepend: [PlaceholderAPI, RealPermissions]
+api-version: 1.21
+softdepend: [PlaceholderAPI]
 commands:
   nosmichat:
-    description: Управление NosmiChat
-    usage: /nosmichat reload
-permissions:
-  nosmichat.admin:
-    description: Доступ к перезагрузке конфига NosmiChat
-    default: op
-  nosmichat.color:
-    description: Разрешение на цветной текст в чате
-    default: op
+    description: Перезагрузить конфигурацию NosmiChat
+    permission: nosmichat.admin
+  ban:
+    description: Забанить игрока
+    permission: nosmichat.ban
+  unban:
+    description: Разбанить игрока
+    permission: nosmichat.unban
+  mute:
+    description: Замутить игрока
+    permission: nosmichat.mute
+  unmute:
+    description: Размутить игрока
+    permission: nosmichat.unmute
+  bc:
+    description: Отправить красивое объявление
+    aliases: [broadcast, alert]
+    permission: nosmichat.bc
