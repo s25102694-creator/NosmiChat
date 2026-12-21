@@ -4,16 +4,68 @@ local-radius: 200
 # Значок глобального чата в начале сообщения
 global-symbol: "!"
 
+# Кулдаун на команду /bc в секундах (210 сек = 3.5 минуты)
+broadcast-cooldown: 210
+
 # Формат локального чата (без !)
-# Доступные теги: {player}, {message}
-# Внутри можно использовать любые плейсхолдеры PlaceholderAPI
 local-format: "&#FFD700Ⓛ %nosmiclans_tag% &7[%realpermissions_rank_prefix%&7] %nosmititles_title% &f{player} &8» &a{message}"
 
 # Формат глобального чата (с !)
 global-format: "&#FF8C00Ⓖ %nosmiclans_tag% &7[%realpermissions_rank_prefix%&7] %nosmititles_title% &f{player} &8» &f&o{message}"
 
 messages:
-  no-one-nearby: "&#FFD700[Чат] &7Вас никто не услышал в радиусе &e200 блоков&7. Используйте &6! &7для глобального чата."
+  no-one-nearby: ""
   empty-global: "&cВведите сообщение после !"
   reloaded: "&#FFD700[NosmiChat] &aКонфигурация успешно перезагружена!"
   no-perm: "&cУ вас нет прав на эту команду."
+  permanent: "Навсегда"
+
+  ban-usage: "&cИспользование: /ban <ник> <причина> [время: 10m, 2h, 7d]"
+  unban-usage: "&cИспользование: /unban <ник>"
+  not-banned: "&cИгрок &e{player} &cне забанен."
+
+  ban-screen: |
+    &#FF3333&lВЫ БЫЛИ ЗАБАНЕНЫ НА СЕРВЕРЕ
+    
+    &7Забанил: &#FFD700{staff}
+    &7Причина: &f{reason}
+    &7Срок: &#FF8C00{duration}
+
+  ban-broadcast: |
+    &8&m                                                      
+     &#FF3333&l⚔ БЛОКИРОВКА ИГРОКА ⚔
+     &7Игрок: &f{player}
+     &7Забанил: &#FFD700{staff}
+     &7Причина: &f{reason}
+     &7Срок: &#FF8C00{duration}
+    &8&m                                                      
+
+  unban-broadcast: "&#55FF55[✔] &7Администратор &#FFD700{staff} &7разбанил игрока &f{player}&7."
+
+  mute-usage: "&cИспользование: /mute <ник> <причина> [время: 10m, 2h, 7d]"
+  unmute-usage: "&cИспользование: /unmute <ник>"
+  not-muted: "&cИгрок &e{player} &cне в муте."
+
+  mute-broadcast: |
+    &8&m                                                      
+     &#FFAA00&l🔇 БЛОКИРОВКА ЧАТА 🔇
+     &7Игрок: &f{player}
+     &7Замутил: &#FFD700{staff}
+     &7Причина: &f{reason}
+     &7Срок: &#FF8C00{duration}
+    &8&m                                                      
+
+  unmute-broadcast: "&#55FF55[✔] &7Администратор &#FFD700{staff} &7снял мут с игрока &f{player}&7."
+
+  muted-chat: |
+    &#FF5555&l[!] &cВы не можете писать в чат, так как у вас мут!
+    &7Причина: &f{reason} &8| &7Осталось: &#FF8C00{remaining}
+
+  bc-usage: "&cИспользование: /bc <сообщение>"
+  bc-cooldown: "&cПодождите ещё &#FF8C00{time} &cперед следующим объявлением!"
+  bc-format: |
+    &8&m                                                      
+     &#FFD700&l★ ОБЪЯВЛЕНИЕ ОТ {staff} ★
+    
+     &f{message}
+    &8&m                                                      
