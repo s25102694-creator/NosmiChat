@@ -5,12 +5,12 @@ local-radius: 200
 global-symbol: "!"
 
 # Формат локального чата (без !)
-# Доступные теги: {clan}, {prefix}, {title}, {player}, {message}
+# Доступные теги: {player}, {message}
 # Внутри можно использовать любые плейсхолдеры PlaceholderAPI
-local-format: "&#FFD700Ⓛ %nosmiclans_tag%%realpermissions_rank_prefix%%nosmicore_title%&f{player} &8» &a{message}"
+local-format: "&#FFD700Ⓛ %nosmiclans_tag% &7[%realpermissions_rank_prefix%&7] %nosmititles_title% &f{player} &8» &a{message}"
 
 # Формат глобального чата (с !)
-global-format: "&#FF8C00Ⓖ %nosmiclans_tag%%realpermissions_rank_prefix%%nosmicore_title%&f{player} &8» &f&o{message}"
+global-format: "&#FF8C00Ⓖ %nosmiclans_tag% &7[%realpermissions_rank_prefix%&7] %nosmititles_title% &f{player} &8» &f&o{message}"
 
 messages:
   no-one-nearby: "&#FFD700[Чат] &7Вас никто не услышал в радиусе &e200 блоков&7. Используйте &6! &7для глобального чата."
