@@ -34,8 +34,22 @@ public class NosmiChat extends JavaPlugin implements Listener {
     private final Map<String, Punishment> mutes = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bcCooldowns = new ConcurrentHashMap<>();
 
+    // Анти-спам (кулдаун 3 сек) и анти-флуд (5 одинаковых сообщений -> автомут на 3 мин)
+    private final Map<UUID, Long> chatCooldowns = new ConcurrentHashMap<>();
+    private final Map<UUID, SpamTracker> spamTrackers = new ConcurrentHashMap<>();
+
     private File punishFile;
     private FileConfiguration punishConfig;
+
+    private static class SpamTracker {
+        String lastMessage;
+        int count;
+
+        SpamTracker(String lastMessage, int count) {
+            this.lastMessage = lastMessage;
+            this.count = count;
+        }
+    }
 
     private static class Punishment {
         final String staff;
@@ -229,219 +243,239 @@ public class NosmiChat extends JavaPlugin implements Listener {
                         .replace("{duration}", durationStr));
                 onlineTarget.kickPlayer(screen);
             }
-        } else {
-            mutes.put(targetName.toLowerCase(), p);
-            savePunishments();
-
-            String bc = getConfig().getString("messages.mute-broadcast", "")
-                    .replace("{player}", targetName)
-                    .replace("{staff}", sender.getName())
-                    .replace("{reason}", reason)
-                    .replace("{duration}", durationStr);
-            broadcastMultiline(bc);
-        }
-    }
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onPreLogin(AsyncPlayerPreLoginEvent e) {
-        String key = e.getName().toLowerCase();
-        Punishment ban = bans.get(key);
-        if (ban == null) return;
-
-        if (ban.isExpired()) {
-            bans.remove(key);
-            savePunishments();
-            return;
-        }
-
-        String remaining = ban.expiresAt == -1
-                ? getConfig().getString("messages.permanent", "Навсегда")
-                : formatDuration(ban.expiresAt - System.currentTimeMillis());
-
-        String screen = color(getConfig().getString("messages.ban-screen", "&cВы забанены!")
-                .replace("{staff}", ban.staff)
-                .replace("{reason}", ban.reason)
-                .replace("{duration}", remaining));
-        e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, screen);
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onChat(AsyncPlayerChatEvent e) {
-        Player p = e.getPlayer();
-        String key = p.getName().toLowerCase();
-
-        Punishment mute = mutes.get(key);
-        if (mute != null) {
-            if (mute.isExpired()) {
-                mutes.remove(key);
-                savePunishments();
-            } else {
-                e.setCancelled(true);
-                String remaining = mute.expiresAt == -1
-                        ? getConfig().getString("messages.permanent", "Навсегда")
-                        : formatDuration(mute.expiresAt - System.currentTimeMillis());
-                String warn = getConfig().getString("messages.muted-chat", "&cУ вас мут!")
-                        .replace("{reason}", mute.reason)
-                        .replace("{remaining}", remaining);
-                for (String line : warn.split("\n")) {
-                    p.sendMessage(color(line));
-                }
-                return;
-            }
-        }
-
-        String raw = e.getMessage();
-        String sym = getConfig().getString("global-symbol", "!");
-        boolean isGlobal = raw.startsWith(sym);
-
-        if (isGlobal) {
-            raw = raw.substring(sym.length()).trim();
-            if (raw.isEmpty()) {
-                p.sendMessage(color(getConfig().getString("messages.empty-global", "&cВведите сообщение!")));
-                e.setCancelled(true);
-                return;
-            }
-        }
-
-        String template = getConfig().getString(isGlobal ? "global-format" : "local-format");
-        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            template = PlaceholderAPI.setPlaceholders(p, template);
-        }
-        template = UNPARSED_PAPI.matcher(template).replaceAll("");
-        template = EMPTY_BRACKETS.matcher(template).replaceAll("");
-        template = template.replaceAll(" {2,}", " ").trim();
-
-        String safeMsg = p.hasPermission("nosmichat.color") ? color(raw) : raw;
-        String finalMsg = color(template.replace("{player}", p.getName())).replace("{message}", safeMsg);
-
-        e.setCancelled(true);
-        if (isGlobal) {
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                online.sendMessage(finalMsg);
-            }
-        } else {
-            double radius = getConfig().getDouble("local-radius", 200.0);
-            double maxDistSq = radius * radius;
-            int heard = 0;
-            for (Player other : p.getWorld().getPlayers()) {
-                if (other.getLocation().distanceSquared(p.getLocation()) <= maxDistSq) {
-                    other.sendMessage(finalMsg);
-                    if (!other.equals(p)) heard++;
-                }
-            }
-            if (heard == 0) {
-                String noOneMsg = getConfig().getString("messages.no-one-nearby", "");
-                if (noOneMsg != null && !noOneMsg.isEmpty()) {
-                    p.sendMessage(color(noOneMsg));
-                }
-            }
-        }
-        Bukkit.getConsoleSender().sendMessage(finalMsg);
-    }
-
-    private void broadcastMultiline(String text) {
-        if (text == null || text.isEmpty()) return;
-        for (String line : text.split("\n")) {
-            String colored = color(line);
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                online.sendMessage(colored);
-            }
-            Bukkit.getConsoleSender().sendMessage(colored);
-        }
-    }
-
-    private long parseTime(String input) {
-        Matcher m = TIME_PATTERN.matcher(input);
-        if (!m.matches()) return -1;
-        long val = Long.parseLong(m.group(1));
-        switch (m.group(2).toLowerCase()) {
-            case "s": return val * 1000L;
-            case "m": return val * 60_000L;
-            case "h": return val * 3_600_000L;
-            case "d": return val * 86_400_000L;
-            default: return -1;
-        }
-    }
-
-    private String formatDuration(long millis) {
-        if (millis <= 0) return "0с";
-        long seconds = millis / 1000;
-        long days = seconds / 86400;
-        seconds %= 86400;
-        long hours = seconds / 3600;
-        seconds %= 3600;
-        long minutes = seconds / 60;
-        seconds %= 60;
-
-        StringBuilder sb = new StringBuilder();
-        if (days > 0) sb.append(days).append("д ");
-        if (hours > 0) sb.append(hours).append("ч ");
-        if (minutes > 0) sb.append(minutes).append("м ");
-        if (seconds > 0 || sb.length() == 0) sb.append(seconds).append("с");
-        return sb.toString().trim();
-    }
-
-    private void loadPunishments() {
-        punishFile = new File(getDataFolder(), "punishments.yml");
-        if (!punishFile.exists()) {
-            try {
-                getDataFolder().mkdirs();
-                punishFile.createNewFile();
-            } catch (IOException ignored) {}
-        }
-        punishConfig = YamlConfiguration.loadConfiguration(punishFile);
-
-        if (punishConfig.isConfigurationSection("bans")) {
-            for (String key : punishConfig.getConfigurationSection("bans").getKeys(false)) {
-                String staff = punishConfig.getString("bans." + key + ".staff", "Console");
-                String reason = punishConfig.getString("bans." + key + ".reason", "Не указана");
-                long exp = punishConfig.getLong("bans." + key + ".expires", -1);
-                bans.put(key.toLowerCase(), new Punishment(staff, reason, exp));
-            }
-        }
-
-        if (punishConfig.isConfigurationSection("mutes")) {
-            for (String key : punishConfig.getConfigurationSection("mutes").getKeys(false)) {
-                String staff = punishConfig.getString("mutes." + key + ".staff", "Console");
-                String reason = punishConfig.getString("mutes." + key + ".reason", "Не указана");
-                long exp = punishConfig.getLong("mutes." + key + ".expires", -1);
-                mutes.put(key.toLowerCase(), new Punishment(staff, reason, exp));
-            }
-        }
-    }
-
-    private void savePunishments() {
-        if (punishConfig == null || punishFile == null) return;
-        punishConfig.set("bans", null);
-        punishConfig.set("mutes", null);
-
-        for (Map.Entry<String, Punishment> entry : bans.entrySet()) {
-            String path = "bans." + entry.getKey();
-            punishConfig.set(path + ".staff", entry.getValue().staff);
-            punishConfig.set(path + ".reason", entry.getValue().reason);
-            punishConfig.set(path + ".expires", entry.getValue().expiresAt);
-        }
-
-        for (Map.Entry<String, Punishment> entry : mutes.entrySet()) {
-            String path = "mutes." + entry.getKey();
-            punishConfig.set(path + ".staff", entry.getValue().staff);
-            punishConfig.set(path + ".reason", entry.getValue().reason);
-            punishConfig.set(path + ".expires", entry.getValue().expiresAt);
-        }
-
-        try {
-            punishConfig.save(punishFile);
-        } catch (IOException ignored) {}
-    }
-
-    private String color(String text) {
-        if (text == null || text.isEmpty()) return "";
-        Matcher m = HEX.matcher(text);
-        StringBuilder sb = new StringBuilder();
-        while (m.find()) {
-            String hex = m.group(1) != null ? m.group(1) : m.group(2);
-            m.appendReplacement(sb, ChatColor.of("#" + hex).toString());
-        }
-        m.appendTail(sb);
-        return ChatColor.translateAlternateColorCodes('&', sb.toString());
-    }
+} else {
+mutes.put(targetName.toLowerCase(), p);
+savePunishments();
+String bc = getConfig().getString("messages.mute-broadcast", "")
+.replace("{player}", targetName)
+.replace("{staff}", sender.getName())
+.replace("{reason}", reason)
+.replace("{duration}", durationStr);
+broadcastMultiline(bc);
+}
+}
+@EventHandler(priority = EventPriority.HIGHEST)
+public void onPreLogin(AsyncPlayerPreLoginEvent e) {
+String key = e.getName().toLowerCase();
+Punishment ban = bans.get(key);
+if (ban == null) return;
+if (ban.isExpired()) {
+bans.remove(key);
+savePunishments();
+return;
+}
+String remaining = ban.expiresAt == -1
+? getConfig().getString("messages.permanent", "Навсегда")
+: formatDuration(ban.expiresAt - System.currentTimeMillis());
+String screen = color(getConfig().getString("messages.ban-screen", "&cВы забанены!")
+.replace("{staff}", ban.staff)
+.replace("{reason}", ban.reason)
+.replace("{duration}", remaining));
+e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, screen);
+}
+@EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+public void onChat(AsyncPlayerChatEvent e) {
+Player p = e.getPlayer();
+String key = p.getName().toLowerCase();
+Punishment mute = mutes.get(key);
+if (mute != null) {
+if (mute.isExpired()) {
+mutes.remove(key);
+savePunishments();
+} else {
+e.setCancelled(true);
+String remaining = mute.expiresAt == -1
+? getConfig().getString("messages.permanent", "Навсегда")
+: formatDuration(mute.expiresAt - System.currentTimeMillis());
+String warn = getConfig().getString("messages.muted-chat", "&cУ вас мут!")
+.replace("{reason}", mute.reason)
+.replace("{remaining}", remaining);
+for (String line : warn.split("\n")) {
+p.sendMessage(color(line));
+}
+return;
+}
+}
+String raw = e.getMessage();
+String sym = getConfig().getString("global-symbol", "!");
+boolean isGlobal = raw.startsWith(sym);
+if (isGlobal) {
+raw = raw.substring(sym.length()).trim();
+if (raw.isEmpty()) {
+p.sendMessage(color(getConfig().getString("messages.empty-global", "&cВведите сообщение!")));
+e.setCancelled(true);
+return;
+}
+}
+// Проверка кулдауна 3 секунды и авто-мут за 5 одинаковых сообщений подряд
+if (!p.hasPermission("nosmichat.spam.bypass")) {
+UUID uuid = p.getUniqueId();
+long now = System.currentTimeMillis();
+long cdMillis = getConfig().getLong("chat-cooldown", 3) * 1000L;
+if (cdMillis > 0 && chatCooldowns.containsKey(uuid)) {
+long left = (chatCooldowns.get(uuid) + cdMillis) - now;
+if (left > 0) {
+e.setCancelled(true);
+double sec = Math.ceil(left / 100.0) / 10.0;
+p.sendMessage(color(getConfig().getString("messages.chat-cooldown", "&cПодождите &e{time} сек. &cперед следующим сообщением!")
+.replace("{time}", String.valueOf(sec))));
+return;
+}
+}
+chatCooldowns.put(uuid, now);
+String normalized = raw.toLowerCase().trim();
+int maxRepeats = getConfig().getInt("anti-flood.max-repeats", 5);
+SpamTracker tracker = spamTrackers.get(uuid);
+if (tracker != null && tracker.lastMessage.equals(normalized)) {
+tracker.count++;
+if (tracker.count >= maxRepeats) {
+spamTrackers.remove(uuid);
+e.setCancelled(true);
+long muteMillis = getConfig().getLong("anti-flood.mute-seconds", 180) * 1000L;
+String staffName = getConfig().getString("anti-flood.staff-name", "АнтиФлуд");
+String reason = getConfig().getString("anti-flood.reason", "Флуд одинаковыми сообщениями");
+String durationStr = formatDuration(muteMillis);
+Punishment autoMute = new Punishment(staffName, reason, now + muteMillis);
+mutes.put(key, autoMute);
+savePunishments();
+String bc = getConfig().getString("messages.mute-broadcast", "")
+.replace("{player}", p.getName())
+.replace("{staff}", staffName)
+.replace("{reason}", reason)
+.replace("{duration}", durationStr);
+broadcastMultiline(bc);
+return;
+}
+} else {
+spamTrackers.put(uuid, new SpamTracker(normalized, 1));
+}
+}
+String template = getConfig().getString(isGlobal ? "global-format" : "local-format");
+if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+template = PlaceholderAPI.setPlaceholders(p, template);
+}
+template = UNPARSED_PAPI.matcher(template).replaceAll("");
+template = EMPTY_BRACKETS.matcher(template).replaceAll("");
+template = template.replaceAll(" {2,}", " ").trim();
+String safeMsg = p.hasPermission("nosmichat.color") ? color(raw) : raw;
+String finalMsg = color(template.replace("{player}", p.getName())).replace("{message}", safeMsg);
+e.setCancelled(true);
+if (isGlobal) {
+for (Player online : Bukkit.getOnlinePlayers()) {
+online.sendMessage(finalMsg);
+}
+} else {
+double radius = getConfig().getDouble("local-radius", 200.0);
+double maxDistSq = radius * radius;
+int heard = 0;
+for (Player other : p.getWorld().getPlayers()) {
+if (other.getLocation().distanceSquared(p.getLocation()) <= maxDistSq) {
+other.sendMessage(finalMsg);
+if (!other.equals(p)) heard++;
+}
+}
+if (heard == 0) {
+String noOneMsg = getConfig().getString("messages.no-one-nearby", "");
+if (noOneMsg != null && !noOneMsg.isEmpty()) {
+p.sendMessage(color(noOneMsg));
+}
+}
+}
+Bukkit.getConsoleSender().sendMessage(finalMsg);
+}
+private void broadcastMultiline(String text) {
+if (text == null || text.isEmpty()) return;
+for (String line : text.split("\n")) {
+String colored = color(line);
+for (Player online : Bukkit.getOnlinePlayers()) {
+online.sendMessage(colored);
+}
+Bukkit.getConsoleSender().sendMessage(colored);
+}
+}
+private long parseTime(String input) {
+Matcher m = TIME_PATTERN.matcher(input);
+if (!m.matches()) return -1;
+long val = Long.parseLong(m.group(1));
+switch (m.group(2).toLowerCase()) {
+case "s": return val * 1000L;
+case "m": return val * 60_000L;
+case "h": return val * 3_600_000L;
+case "d": return val * 86_400_000L;
+default: return -1;
+}
+}
+private String formatDuration(long millis) {
+if (millis <= 0) return "0с";
+long seconds = millis / 1000;
+long days = seconds / 86400;
+seconds %= 86400;
+long hours = seconds / 3600;
+seconds %= 3600;
+long minutes = seconds / 60;
+seconds %= 60;
+StringBuilder sb = new StringBuilder();
+if (days > 0) sb.append(days).append("д ");
+if (hours > 0) sb.append(hours).append("ч ");
+if (minutes > 0) sb.append(minutes).append("м ");
+if (seconds > 0 || sb.length() == 0) sb.append(seconds).append("с");
+return sb.toString().trim();
+}
+private void loadPunishments() {
+punishFile = new File(getDataFolder(), "punishments.yml");
+if (!punishFile.exists()) {
+try {
+getDataFolder().mkdirs();
+punishFile.createNewFile();
+} catch (IOException ignored) {}
+}
+punishConfig = YamlConfiguration.loadConfiguration(punishFile);
+if (punishConfig.isConfigurationSection("bans")) {
+for (String key : punishConfig.getConfigurationSection("bans").getKeys(false)) {
+String staff = punishConfig.getString("bans." + key + ".staff", "Console");
+String reason = punishConfig.getString("bans." + key + ".reason", "Не указана");
+long exp = punishConfig.getLong("bans." + key + ".expires", -1);
+bans.put(key.toLowerCase(), new Punishment(staff, reason, exp));
+}
+}
+if (punishConfig.isConfigurationSection("mutes")) {
+for (String key : punishConfig.getConfigurationSection("mutes").getKeys(false)) {
+String staff = punishConfig.getString("mutes." + key + ".staff", "Console");
+String reason = punishConfig.getString("mutes." + key + ".reason", "Не указана");
+long exp = punishConfig.getLong("mutes." + key + ".expires", -1);
+mutes.put(key.toLowerCase(), new Punishment(staff, reason, exp));
+}
+}
+}
+private void savePunishments() {
+if (punishConfig == null || punishFile == null) return;
+punishConfig.set("bans", null);
+punishConfig.set("mutes", null);
+for (Map.Entry<String, Punishment> entry : bans.entrySet()) {
+String path = "bans." + entry.getKey();
+punishConfig.set(path + ".staff", entry.getValue().staff);
+punishConfig.set(path + ".reason", entry.getValue().reason);
+punishConfig.set(path + ".expires", entry.getValue().expiresAt);
+}
+for (Map.Entry<String, Punishment> entry : mutes.entrySet()) {
+String path = "mutes." + entry.getKey();
+punishConfig.set(path + ".staff", entry.getValue().staff);
+punishConfig.set(path + ".reason", entry.getValue().reason);
+punishConfig.set(path + ".expires", entry.getValue().expiresAt);
+}
+try {
+punishConfig.save(punishFile);
+} catch (IOException ignored) {}
+}
+private String color(String text) {
+if (text == null || text.isEmpty()) return "";
+Matcher m = HEX.matcher(text);
+StringBuilder sb = new StringBuilder();
+while (m.find()) {
+String hex = m.group(1) != null ? m.group(1) : m.group(2);
+m.appendReplacement(sb, ChatColor.of("#" + hex).toString());
+}
+m.appendTail(sb);
+return ChatColor.translateAlternateColorCodes('&', sb.toString());
+}
 }
