@@ -4,18 +4,29 @@ local-radius: 200
 # Значок глобального чата в начале сообщения
 global-symbol: "!"
 
+# Кулдаун между обычными сообщениями в секундах
+chat-cooldown: 3
+
+# Настройки авто-мута за одинаковые сообщения подряд
+anti-flood:
+  max-repeats: 5
+  mute-seconds: 180
+  staff-name: "АнтиФлуд"
+  reason: "Флуд одинаковыми сообщениями"
+
 # Кулдаун на команду /bc в секундах (210 сек = 3.5 минуты)
 broadcast-cooldown: 210
 
 # Формат локального чата (без !)
-local-format: "&#FFD700Ⓛ %nosmiclans_tag% &7[%realpermissions_rank_prefix%&7] %nosmititles_title% &f{player} &8» &a{message}"
+local-format: "&#FFD700Ⓛ &7[%nosmiclans_clanname%&7] %realpermissions_rank_prefix% &f{player} %nosmititles_title% &8» &a{message}"
 
 # Формат глобального чата (с !)
-global-format: "&#FF8C00Ⓖ %nosmiclans_tag% &7[%realpermissions_rank_prefix%&7] %nosmititles_title% &f{player} &8» &f&o{message}"
+global-format: "&#FF8C00Ⓖ &7[%nosmiclans_clanname%&7] %realpermissions_rank_prefix% &f{player} %nosmititles_title% &8» &f&o{message}"
 
 messages:
   no-one-nearby: ""
   empty-global: "&cВведите сообщение после !"
+  chat-cooldown: "&cПодождите ещё &#FF8C00{time} сек. &cперед следующим сообщением!"
   reloaded: "&#FFD700[NosmiChat] &aКонфигурация успешно перезагружена!"
   no-perm: "&cУ вас нет прав на эту команду."
   permanent: "Навсегда"
