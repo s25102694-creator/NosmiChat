@@ -475,3 +475,4 @@ m.appendReplacement(sb, ChatColor.of("#" + hex).toString());
 m.appendTail(sb);
 return ChatColor.translateAlternateColorCodes('&', sb.toString());
 }
+}
