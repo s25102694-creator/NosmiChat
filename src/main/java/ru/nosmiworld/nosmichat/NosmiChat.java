@@ -33,8 +33,6 @@ public class NosmiChat extends JavaPlugin implements Listener {
     private final Map<String, Punishment> bans = new ConcurrentHashMap<>();
     private final Map<String, Punishment> mutes = new ConcurrentHashMap<>();
     private final Map<UUID, Long> bcCooldowns = new ConcurrentHashMap<>();
-
-    // Анти-спам (кулдаун 3 сек) и анти-флуд (5 одинаковых сообщений -> автомут на 3 мин)
     private final Map<UUID, Long> chatCooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, SpamTracker> spamTrackers = new ConcurrentHashMap<>();
 
@@ -243,9 +241,9 @@ public class NosmiChat extends JavaPlugin implements Listener {
                         .replace("{duration}", durationStr));
                 onlineTarget.kickPlayer(screen);
             }
-} else {
-mutes.put(targetName.toLowerCase(), p);
-savePunishments();
+        } else {
+            mutes.put(targetName.toLowerCase(), p);
+            savePunishments();
 String bc = getConfig().getString("messages.mute-broadcast", "")
 .replace("{player}", targetName)
 .replace("{staff}", sender.getName())
@@ -307,7 +305,6 @@ e.setCancelled(true);
 return;
 }
 }
-// Проверка кулдауна 3 секунды и авто-мут за 5 одинаковых сообщений подряд
 if (!p.hasPermission("nosmichat.spam.bypass")) {
 UUID uuid = p.getUniqueId();
 long now = System.currentTimeMillis();
@@ -477,5 +474,4 @@ m.appendReplacement(sb, ChatColor.of("#" + hex).toString());
 }
 m.appendTail(sb);
 return ChatColor.translateAlternateColorCodes('&', sb.toString());
-}
 }
